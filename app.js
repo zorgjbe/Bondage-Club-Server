@@ -513,10 +513,11 @@ function AccountCreate(data, socket) {
  * @returns {"PROD"|"DEV"|string}
  */
 function AccountGetEnvironment(socket) {
-	if ((socket != null) && (socket.request != null) && (socket.request.headers != null) && (socket.request.headers.origin != null) && (socket.request.headers.origin != "")) {
+	/*if ((socket != null) && (socket.request != null) && (socket.request.headers != null) && (socket.request.headers.origin != null) && (socket.request.headers.origin != "")) {
 		if (ChatRoomProduction.indexOf(socket.request.headers.origin.toLowerCase()) >= 0) return "PROD";
-		else return "DEV";
-	} else return (Math.round(Math.random() * 1000000000000)).toString();
+		else*/
+			return "DEV";
+	/*} else return (Math.round(Math.random() * 1000000000000)).toString();*/
 }
 
 /**
