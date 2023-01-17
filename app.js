@@ -1,14 +1,16 @@
 "use strict";
-require('newrelic');
-const base64id = require("base64id");
-const crypto = require('crypto');
+import NewRelic from "newrelic";
+import Base64id from "base64id";
+import { Server } from "socket.io";
+import BCrypt from "bcrypt";
+import NodeMailer from "nodemailer";
+import { Db, MongoClient } from "mongodb";
 
 const App = require("http").createServer();
 
 // Starts socket.io to accept incoming connections on specified origins
-const socketio = require("socket.io");
 /** @type {Partial<import("socket.io").ServerOptions>} */
-var Options = {
+const Options = {
 	maxHttpBufferSize: 180000,
 	pingTimeout: 30000,
 	pingInterval: 50000,
@@ -24,12 +26,11 @@ else
 	Options.cors = { origin: '*' };
 
 /** @type {import("socket.io").Server<ClientToServerEvents, ServerToClientEvents>} */
-var IO = new socketio.Server(App, Options);
+const IO = new Server(App, Options);
 
 // Main game objects
-var BCrypt = require("bcrypt");
-var MaxHeapUsage = parseInt(process.env.MAX_HEAP_USAGE, 10) || 16_000_000_000; // 16 gigs allocated by default, can be altered server side
-var AccountCollection = process.env.ACCOUNT_COLLECTION || "Accounts";
+const MaxHeapUsage = parseInt(process.env.MAX_HEAP_USAGE, 10) || 16_000_000_000; // 16 gigs allocated by default, can be altered server side
+const AccountCollection = process.env.ACCOUNT_COLLECTION || "Accounts";
 /** @type {Account[]} */
 var Account = [];
 /** @type {Chatroom[]} */
@@ -73,20 +74,19 @@ const MAX_IP_ACCOUNT_PER_DAY = parseInt(process.env.MAX_IP_ACCOUNT_PER_DAY, 10) 
 const MAX_IP_ACCOUNT_PER_HOUR = parseInt(process.env.MAX_IP_ACCOUNT_PER_HOUR, 10) || 4;
 
 // DB Access
-/** @type { import("mongodb").Db } */
-var Database;
-var DatabaseClient = require('mongodb').MongoClient;
-var DatabaseURL = process.env.DATABASE_URL || "mongodb://localhost:27017/BondageClubDatabase";
-var ServerPort = process.env.PORT || 4288;
-var DatabaseName = process.env.DATABASE_NAME || "BondageClubDatabase";
+/** @type {Db} */
+let Database;
+const DatabaseURL = process.env.DATABASE_URL || "mongodb://localhost:27017/BondageClubDatabase";
+const ServerPort = process.env.PORT || 4288;
+const DatabaseName = process.env.DATABASE_NAME || "BondageClubDatabase";
 
 /**
  * Email password reset
  * @type { { AccountName: string; ResetNumber: string; }[] }
  */
-var PasswordResetProgress = [];
-var NodeMailer = require("nodemailer");
-var MailTransporter = NodeMailer.createTransport({
+const PasswordResetProgress = [];
+
+const MailTransporter = NodeMailer.createTransport({
 	host: "mail.bondageprojects.com",
 	Port: 465,
 	secure: true,
@@ -189,7 +189,7 @@ function CommonEmailIsValid(Email) {
 }
 
 // Connects to the Mongo Database
-DatabaseClient.connect(DatabaseURL, { useUnifiedTopology: true, useNewUrlParser: true, autoIndex: false }, function(err, db) {
+MongoClient.connect(DatabaseURL, { useUnifiedTopology: true, useNewUrlParser: true }, function(err, db) {
 
 	// Keeps the database object
 	if (err) throw err;
@@ -200,6 +200,7 @@ DatabaseClient.connect(DatabaseURL, { useUnifiedTopology: true, useNewUrlParser:
 	// Gets the next unique member number
 	Database.collection(AccountCollection).find({ MemberNumber : { $exists: true, $ne: null }}).sort({MemberNumber: -1}).limit(1).toArray(function(err, result) {
 
+		if (err) throw err;
 		// Shows the next member number
 		if ((result.length > 0) && (result[0].MemberNumber != null)) NextMemberNumber = result[0].MemberNumber + 1;
 		console.log("Next Member Number: " + NextMemberNumber);
@@ -712,14 +713,14 @@ async function AccountLoginProcess(socket, AccountName, Password) {
 function ObjectEmpty(obj) {
 	if ((obj == null) || typeof obj != "object") return true;
 	for(var key in obj)
-		if (Object.prototype.hasOwnProperty.call(obj, key)) 
+		if (Object.prototype.hasOwnProperty.call(obj, key))
 			return false;
 	return true;
 }
 
 /**
  * Deep search for all properties starting with `$` (reserved by mongo) and delete them.
- * @param {unknown} obj 
+ * @param {unknown} obj
  */
 function SanitizeNames(obj) {
     if (obj === null || typeof obj !== "object") {
@@ -861,7 +862,7 @@ function AccountUpdate(data, socket) {
 
 				// If we have data to push
 				if ((Acc != null) && !ObjectEmpty(data)) {
-					Database.collection(AccountCollection).updateOne({ AccountName : Acc.AccountName }, { $set: data }, 
+					Database.collection(AccountCollection).updateOne({ AccountName : Acc.AccountName }, { $set: data },
 						function(err, doc) {
 							if (err) console.log("Error while updating account: " + Acc.AccountName + " with message: " + err.message);
 						});
@@ -1362,8 +1363,8 @@ function ChatRoomCreate(data, socket) {
 			// Prepares the room object
 			ChatRoomRemove(Acc, "ServerLeave", []);
 			/** @type {Chatroom} */
-			var NewRoom = {
-				ID: base64id.generateId(),
+			const NewRoom = {
+				ID: Base64id.generateId(),
 				Name: data.Name,
 				Language: data.Language,
 				Description: data.Description,
