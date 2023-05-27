@@ -6,3 +6,4 @@ restart.bat
 .env
 *.log
 newrelic.cjs
+coverage/*
