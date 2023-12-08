@@ -96,6 +96,25 @@ const MailTransporter = NodeMailer.createTransport({
 	}
 });
 
+let isShuttingDown = false;
+/**
+ *
+ * @param {number} exitStatus
+ */
+function Shutdown(exitStatus) {
+	if (isShuttingDown) return;
+	isShuttingDown = true;
+	try {
+		AccountDelayedUpdate();
+	} catch (error) {
+		console.log("Error while doing delayed updates");
+	}
+	for (const Acc of Account)
+		if ((Acc != null) && (Acc.Socket != null))
+			Acc.Socket.emit("ServerMessage", "Server is going down and should come back in 30 seconds.");
+	process.exit(exitStatus);
+}
+
 // If the server received an unhandled error, we log it through console for future review, send an email and exit so the application can restart
 Error.stackTraceLimit = 100;
 process.on('uncaughtException', function(error) {
@@ -114,12 +133,7 @@ process.on('uncaughtException', function(error) {
 	MailTransporter.sendMail(mailOptions, function (err, info) {
 		if (err) console.log("Error while sending error email: " + err);
 		else console.log("Error email was sent");
-		try {
-			AccountDelayedUpdate();
-		} catch (error) {
-			console.log("Error while doing delayed updates");
-		}
-		process.exit(1);
+		Shutdown(1);
 	});
 });
 
@@ -128,28 +142,8 @@ process.on('SIGTERM', function() {
 	console.log("***********************");
 	console.log("HEROKU SIGTERM DETECTED");
 	console.log("***********************");
-	try {
-		AccountDelayedUpdate();
-	} catch (error) {
-		console.log("Error while doing delayed updates");
-	}
-	for (const Acc of Account)
-		if ((Acc != null) && (Acc.Socket != null))
-			Acc.Socket.emit("ServerMessage", "Server will reboot in 30 seconds." );
+	Shutdown(2);
 });
-
-// When SIGKILL is received, we do the final updates
-/*process.on('SIGKILL', function() {
-	console.log("***********************");
-	console.log("HEROKU SIGKILL DETECTED");
-	console.log("***********************");
-	try {
-		AccountDelayedUpdate();
-	} catch (error) {
-		console.log("Error while doing delayed updates");
-	}
-	process.exit(2);
-});*/
 
 /** @type {Map<string, number[]>} */
 const IPConnections = new Map();
