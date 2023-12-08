@@ -103,6 +103,8 @@ process.on('uncaughtException', function(error) {
 	console.log("Unhandled error occurred:");
 	console.log(error.stack);
 	console.log("*************************");
+
+	if (!process.env.EMAIL_ADMIN) return;
 	var mailOptions = {
 		from: "donotreply@bondageprojects.com",
 		to: process.env.EMAIL_ADMIN || "",
