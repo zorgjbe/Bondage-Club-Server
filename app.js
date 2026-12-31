@@ -286,6 +286,7 @@ DatabaseClient.connect(DatabaseURL, { useUnifiedTopology: true, useNewUrlParser:
  * @param {ServerSocket} socket
  */
 function OnLogin(socket) {
+	console.log(`OnLogin: ${socket.id}`);
 	socket.removeAllListeners("AccountCreate");
 	socket.removeAllListeners("AccountLogin");
 	socket.removeAllListeners("PasswordReset");
@@ -396,6 +397,7 @@ function CommonParseInt(thing, defaultValue = 0, base = 10) {
  * @param {ServerSocket} socket
  */
 function AccountCreate(data, socket) {
+	console.debug(`AccountCreate: ${socket.id} => ${JSON.stringify(data)}`);
 
 	// Makes sure the account comes with a name and a password
 	if ((data != null) && (typeof data === "object") && (data.Name != null) && (data.AccountName != null) && (data.Password != null) && (data.Email != null) && (typeof data.Name === "string") && (typeof data.AccountName === "string") && (typeof data.Password === "string") && (typeof data.Email === "string")) {
@@ -550,9 +552,11 @@ function AccountPurgeInfo(A) {
  * @param {ServerSocket} socket
  */
 function AccountLogin(data, socket) {
+	console.debug(`AccountLogin: ${socket.id} => ${JSON.stringify(data)}`);
 
 	// Makes sure the login comes with a name and a password
 	if (!data || typeof data !== "object" || typeof data.AccountName !== "string" || typeof data.Password !== "string") {
+		console.warn('Invalid login request received');
 		socket.emit("LoginResponse", "InvalidNamePassword");
 		return;
 	}
@@ -565,6 +569,7 @@ function AccountLogin(data, socket) {
 	pendingLogins.add(socket);
 
 	if (loginQueue.length > 16) {
+		console.info("More than 16 logins in progress, queuing…");
 		socket.emit("LoginQueue", loginQueue.length);
 	}
 
@@ -593,6 +598,7 @@ function AccountLoginRun() {
 	// Get next waiting login
 	if (loginQueue.length === 0) return;
 	let nx = loginQueue[0];
+	console.info("Processing login queue");
 
 	// If client disconnected during wait, ignore it
 	while (!nx[0].connected) {
@@ -639,6 +645,7 @@ async function AccountLoginProcess(socket, AccountName, Password) {
 
 	if (!socket.connected) return;
 	if (result === null) {
+		console.warn(`Invalid account: ${AccountName}`);
 		socket.emit("LoginResponse", "InvalidNamePassword");
 		return;
 	}
@@ -648,6 +655,7 @@ async function AccountLoginProcess(socket, AccountName, Password) {
 
 	if (!socket.connected) return;
 	if (!res) {
+		console.warn(`Invalid password for account: ${AccountName}`);
 		socket.emit("LoginResponse", "InvalidNamePassword");
 		return;
 	}
@@ -655,6 +663,7 @@ async function AccountLoginProcess(socket, AccountName, Password) {
 	// Disconnect duplicated logged accounts
 	for (const Acc of Account) {
 		if (Acc != null && Acc.AccountName === result.AccountName) {
+			console.warn(`Account logged in elsewhere: ${AccountName}`);
 			Acc.Socket.emit("ForceDisconnect", "ErrorDuplicatedLogin");
 			Acc.Socket.disconnect(true);
 			AccountRemove(Acc.ID);
@@ -675,6 +684,7 @@ async function AccountLoginProcess(socket, AccountName, Password) {
 
 	// Sets the last login date
 	result.LastLogin = CommonTime();
+	console.info(`Updating last login time for account: ${AccountName}`);
 	Database.collection(AccountCollection).updateOne({ AccountName : result.AccountName }, { $set: { LastLogin: result.LastLogin } }, function(err, res) { if (err) throw err; });
 
 	// Logs the account
@@ -730,6 +740,7 @@ function SanitizeNames(obj) {
  * @param {ServerSocket} socket
  */
 function AccountUpdate(data, socket) {
+	console.debug(`AccountUpdate: ${socket.id} => ${JSON.stringify(data)}`);
 	if ((data != null) && (typeof data === "object") && !Array.isArray(data))
 		for (const Acc of Account)
 			if (Acc.ID == socket.id) {
@@ -866,15 +877,18 @@ function AccountUpdate(data, socket) {
  * @param {ServerSocket} socket
  */
 function AccountUpdateEmail(data, socket) {
+	console.debug(`AccountUpdateEmail: ${socket.id} => ${JSON.stringify(data)}`);
 
 	// If invalid data is received, we return an error to the client
 	if (!data || typeof data !== "object" || Array.isArray(data)) {
+		console.info('AccountUpdateEmail: invalid data');
 		socket.emit("AccountQueryResult", { Query: "EmailUpdate", Result: false });
 		return;
 	}
 
 	// Make sure the emails are strings
 	if (typeof data.EmailOld !== "string" || typeof data.EmailNew !== "string") {
+		console.info('AccountUpdateEmail: invalid email');
 		socket.emit("AccountQueryResult", { Query: "EmailUpdate", Result: false });
 		return;
 	}
@@ -882,12 +896,14 @@ function AccountUpdateEmail(data, socket) {
 	// Finds the linked account
 	const Acc = AccountGet(socket.id);
 	if (!Acc) {
+		console.info('AccountUpdateEmail: unknown account');
 		socket.emit("AccountQueryResult", { Query: "EmailUpdate", Result: false });
 		return;
 	}
 
 	// If we're given a new email, check that it is valid (removing the email from the account is allowed)
 	if (data.EmailNew !== "" && !CommonEmailIsValid(data.EmailNew)) {
+		console.info('AccountUpdateEmail: invalid new email');
 		socket.emit("AccountQueryResult", { Query: "EmailUpdate", Result: false });
 		return;
 	}
@@ -901,6 +917,7 @@ function AccountUpdateEmail(data, socket) {
 			// If the account already had an email, we validate the old email supplied vs the current in the database
 			if (err) throw err;
 			if (result.Email && data.EmailOld.trim().toLowerCase() !== result.Email.trim().toLowerCase()) {
+				console.info('AccountUpdateEmail: email mismatch');
 				socket.emit("AccountQueryResult", { Query: "EmailUpdate", Result: false });
 				return;
 			}
@@ -955,6 +972,7 @@ function AccountQueryGetFriendInfo(type, account) {
  * @param {ServerSocket} socket
  */
 function AccountQuery(data, socket) {
+	console.debug(`AccountQuery: ${socket.id} => ${JSON.stringify(data)}`);
 	if ((data != null) && (typeof data === "object") && !Array.isArray(data) && (data.Query != null) && (typeof data.Query === "string")) {
 
 		// Finds the current account
@@ -1019,6 +1037,7 @@ function AccountQuery(data, socket) {
  * @param {ServerSocket} socket
  */
 function AccountBeep(data, socket) {
+	console.debug(`AccountBeep: ${socket.id} => ${JSON.stringify(data)}`);
 	if ((data != null) && (typeof data === "object") && !Array.isArray(data) && (data.MemberNumber != null) && (typeof data.MemberNumber === "number")) {
 
 		// Make sure both accounts are online, friends and sends the beep to the friend
@@ -1112,6 +1131,7 @@ const ChatRoomSearchMaxResults = 240;
  * @param {ServerSocket} socket
  */
 function ChatRoomSearch(data, socket) {
+	console.debug(`ChatRoomSearch: ${socket.id} => ${JSON.stringify(data)}`);
 	if (!CommonIsObject(data) || typeof data.Query !== "string" || data.Query.length > 20) {
 		return;
 	}
@@ -1220,6 +1240,8 @@ function ChatRoomSearch(data, socket) {
 		if (CR.length >= ChatRoomSearchMaxResults) break;
 	}
 
+	console.debug(`ChatRoomSearch: ${socket.id}`, CR);
+
 	// Sends the list to the client
 	socket.emit("ChatRoomSearchResult", CR);
 }
@@ -1273,7 +1295,7 @@ function ChatRoomSearchAddResult(Acc, room) {
  * @param {ServerSocket} socket
  */
 function ChatRoomCreate(data, socket) {
-
+	console.debug(`ChatRoomCreate: ${socket.id} => ${JSON.stringify(data)}`);
 	// Make sure we have everything to create it
 	if ((data != null) && (typeof data === "object") && (data.Name != null) && (data.Description != null) && (data.Background != null) && (typeof data.Name === "string") && (typeof data.Description === "string") && (typeof data.Background === "string")) {
 		{ // BACKWARD-COMPATIBILITY BLOCK for Private/Locked Transition
@@ -1365,6 +1387,7 @@ function ChatRoomCreate(data, socket) {
 				Whitelist: data.Whitelist,
 				Admin: data.Admin
 			};
+			console.debug(`ChatRoomCreate: ${socket.id} => ${JSON.stringify(NewRoom)}`);
 			ChatRoom.push(NewRoom);
 			Acc.ChatRoom = NewRoom;
 			NewRoom.Account.push(Acc);
@@ -1385,6 +1408,7 @@ function ChatRoomCreate(data, socket) {
  * @param {ServerSocket} socket
  */
 function ChatRoomJoin(data, socket) {
+	console.debug(`ChatRoomJoin: ${socket.id} => ${JSON.stringify(data)}`);
 
 	// Make sure we have everything to join it
 	if ((data != null) && (typeof data === "object") && (data.Name != null) && (typeof data.Name === "string") && (data.Name != "")) {
@@ -1481,6 +1505,7 @@ function ChatRoomRemove(Acc, Reason, Dictionary) {
  * @param {ServerSocket} socket
  */
 function ChatRoomLeave(socket) {
+	console.debug(`ChatRoomLeave: ${socket.id}`);
 	var Acc = AccountGet(socket.id);
 	if (Acc != null) ChatRoomRemove(Acc, "ServerLeave", []);
 }
@@ -1514,6 +1539,7 @@ function ChatRoomMessage(CR, Sender, Content, Type, Target, Dictionary) {
  * @param {ServerSocket} socket
  */
 function ChatRoomChat(data, socket) {
+	console.debug(`ChatRoomChat: ${socket.id} => ${JSON.stringify(data)}`);
 	if ((data != null) && (typeof data === "object") && (data.Content != null) && (data.Type != null) && (typeof data.Content === "string") && (typeof data.Type === "string") && (ChatRoomMessageType.indexOf(data.Type) >= 0) && (data.Content.length <= ServerChatMessageMaxLength)) {
 		var Acc = AccountGet(socket.id);
 		if (Acc != null) ChatRoomMessage(Acc.ChatRoom, Acc.MemberNumber, data.Content.trim(), data.Type, data.Target, data.Dictionary);
@@ -1526,6 +1552,7 @@ function ChatRoomChat(data, socket) {
  * @param {ServerSocket} socket
  */
 function ChatRoomGame(data, socket) {
+	console.debug(`ChatRoomGame: ${socket.id} => ${JSON.stringify(data)}`);
 	if ((data != null) && (typeof data === "object")) {
 		var R = Math.random();
 		var Acc = AccountGet(socket.id);
@@ -1815,6 +1842,7 @@ function ChatRoomSyncSingle(Acc, SourceMemberNumber) {
  * @param {ServerSocket} socket
  */
 function ChatRoomCharacterUpdate(data, socket) {
+	console.debug(`ChatRoomCharacterUpdate: ${socket.id} => ${JSON.stringify(data)}`);
 	if ((data != null) && (typeof data === "object") && (data.ID != null) && (typeof data.ID === "string") && (data.ID != "") && (data.Appearance != null)) {
 		var Acc = AccountGet(socket.id);
 		if ((Acc != null) && (Acc.ChatRoom != null))
@@ -1840,6 +1868,7 @@ function ChatRoomCharacterUpdate(data, socket) {
  * @param {ServerSocket} socket
  */
 function ChatRoomCharacterExpressionUpdate(data, socket) {
+	console.debug(`ChatRoomCharacterExpressionUpdate: ${socket.id} => ${JSON.stringify(data)}`);
 	if ((data != null) && (typeof data === "object") && (typeof data.Group === "string") && (data.Group != "")) {
 		const Acc = AccountGet(socket.id);
 		if (Acc && Array.isArray(data.Appearance) && data.Appearance.length >= 5)
@@ -1875,6 +1904,7 @@ function ChatRoomCharacterMapDataUpdate(data, socket) {
  * @param {ServerSocket} socket
  */
 function ChatRoomCharacterPoseUpdate(data, socket) {
+	console.debug(`ChatRoomCharacterPoseUpdate: ${socket.id} => ${JSON.stringify(data)}`);
 	if (!data || typeof data !== "object" || Array.isArray(data)) return;
 
 	const Acc = AccountGet(socket.id);
@@ -1904,6 +1934,7 @@ function ChatRoomCharacterPoseUpdate(data, socket) {
  * @param {ServerSocket} socket
  */
 function ChatRoomCharacterArousalUpdate(data, socket) {
+	console.debug(`ChatRoomCharacterArousalUpdate: ${socket.id} => ${JSON.stringify(data)}`);
 	if ((data != null) && (typeof data === "object")) {
 		var Acc = AccountGet(socket.id);
 		if ((Acc != null) && (Acc.ArousalSettings != null) && (typeof Acc.ArousalSettings === "object")) {
@@ -1926,6 +1957,7 @@ function ChatRoomCharacterArousalUpdate(data, socket) {
  * @param {ServerSocket} socket
  */
 function ChatRoomCharacterItemUpdate(data, socket) {
+	console.debug(`ChatRoomCharacterItemUpdate: ${socket.id} => ${JSON.stringify(data)}`);
 	if ((data != null) && (typeof data === "object") && (data.Target != null) && (typeof data.Target === "number") && (data.Group != null) && (typeof data.Group === "string")) {
 
 		// Make sure the source account isn't banned from the chat room and has access to use items on the target
@@ -1948,6 +1980,7 @@ function ChatRoomCharacterItemUpdate(data, socket) {
  * @param {ServerSocket} socket
  */
 function ChatRoomAdmin(data, socket) {
+	console.debug(`ChatRoomAdmin: ${socket.id} => ${JSON.stringify(data)}`);
 
 	if ((data != null) && (typeof data === "object") && (data.MemberNumber != null) && (typeof data.MemberNumber === "number") && (data.Action != null) && (typeof data.Action === "string")) {
 
@@ -2234,6 +2267,7 @@ function ChatRoomGetAllowItem(Source, Target) {
  * @param {ServerSocket} socket
  */
 function ChatRoomAllowItem(data, socket) {
+	console.debug(`ChatRoomAllowItem: ${socket.id} => ${JSON.stringify(data)}`);
 	if ((data != null) && (typeof data === "object") && (data.MemberNumber != null) && (typeof data.MemberNumber === "number")) {
 
 		// Gets the source account and target account to check if we allow or not
@@ -2268,6 +2302,7 @@ function PasswordResetSetNumber(AccountName, ResetNumber) {
  * @param {ServerSocket} socket
  */
 function PasswordReset(data, socket) {
+	console.debug(`PasswordReset: ${socket.id} => ${JSON.stringify(data)}`);
 	if ((data != null) && (typeof data === "string") && (data != "") && CommonEmailIsValid(data)) {
 
 		// One email reset password per 5 seconds to prevent flooding
@@ -2358,6 +2393,7 @@ function PasswordResetProcess(data, socket) {
  * @param {ServerSocket} socket
  */
 function AccountOwnership(data, socket) {
+	console.debug(`AccountOwnership: ${socket.id} => ${JSON.stringify(data)}`);
 	if (data != null && typeof data === "object" && typeof data.MemberNumber === "number") {
 
 		// The submissive can flush it's owner at any time in the trial, or after a delay if collared.  Players on Extreme mode cannot break the full ownership.
@@ -2535,6 +2571,7 @@ function AccountOwnership(data, socket) {
  * @param {ServerSocket} socket
  */
 function AccountLovership(data, socket) {
+	console.debug(`AccountLovership: ${socket.id} => ${JSON.stringify(data)}`);
 	if ((data != null) && (typeof data === "object") && (data.MemberNumber != null) && (typeof data.MemberNumber === "number")) {
 
 		/**
@@ -2562,6 +2599,7 @@ function AccountLovership(data, socket) {
 		// A Lover can break her relationship any time if not wed, or after a delay if official
 		var Acc = AccountGet(socket.id);
 		if ((Acc != null) && (data.Action != null) && (data.Action === "Break")) {
+			console.debug(`AccountLovership: entering "Break"`);
 
 			var AccLoversNumbers = [];
 			for (const Lover of Acc.Lovership) {
@@ -2569,6 +2607,8 @@ function AccountLovership(data, socket) {
 				else if (Lover.Name != null) { AccLoversNumbers.push(Lover.Name); }
 				else { AccLoversNumbers.push(-1); }
 			}
+			console.debug(`AccountLovership: loverlist: ${AccLoversNumbers}`);
+
 			var AL = AccLoversNumbers.indexOf(data.MemberNumber);
 
 			// breaking with other players
@@ -2581,6 +2621,8 @@ function AccountLovership(data, socket) {
 					if (err) throw err;
 					if ((result != null) && (typeof result === "object") && (result.length > 0)) {
 						P = result[0].Lovership;
+
+						console.debug(`AccountLovership: other character lover list:`, P);
 
 						var TargetLoversNumbers = [];
 						if ((P != null) && Array.isArray(P))
@@ -2601,6 +2643,8 @@ function AccountLovership(data, socket) {
 										ChatRoomSyncCharacter(OtherAcc.ChatRoom, OtherAcc.MemberNumber, OtherAcc.MemberNumber);
 								}
 
+							console.debug(`AccountLovership: updating other character:`, P);
+
 							AccountUpdateLovership(P, data.MemberNumber, null, false);
 						}
 					}
@@ -2608,9 +2652,12 @@ function AccountLovership(data, socket) {
 					// Make sure we don't do a double-delete in the odd case where we're breaking up with ourselves
 					if (data.MemberNumber === Acc.MemberNumber) return;
 
+					console.debug(`AccountLovership: updating our lover list:`, Acc.Lovership);
+
 					// Updates the account that triggered the break up
 					if ((Acc.Lovership == null) || !Array.isArray(Acc.Lovership)) Acc.Lovership = [];
 					else if ((AL < Acc.Lovership.length) && (Acc.Lovership[AL].MemberNumber === data.MemberNumber)) Acc.Lovership.splice(AL, 1);
+					console.debug(`AccountLovership: lover list updated:`, Acc.Lovership);
 					AccountUpdateLovership(Acc.Lovership, Acc.MemberNumber);
 
 				});
@@ -2768,6 +2815,7 @@ function AccountLovership(data, socket) {
  * @param {ServerSocket} socket
  */
 function AccountDifficulty(data, socket) {
+	console.debug(`AccountDifficulty: ${socket.id} => ${JSON.stringify(data)}`);
 	if ((data != null) && (typeof data === "number") && (data >= 0) && (data <= 3)) {
 
 		// Gets the current account
